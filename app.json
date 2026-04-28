@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Weather Activity Planner",
+    "slug": "weather-activity-planner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "fe80054d-b577-4720-9839-9b7114f55987"
+      }
+    },
+    "owner": "fiii"
+  }
+}
