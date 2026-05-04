@@ -4,27 +4,42 @@ import {
   Alert,
   Animated,
   Image,
+  Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View
 } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { RootStackParamList } from "../types";
+import {
+  ActivityCategory,
+  ActivityPriority,
+  RootStackParamList,
+  WeatherInfo
+} from "../types";
 import { PrimaryButton } from "../components/PrimaryButton";
-import { colors } from "../constants/theme";
+import { colors, categoryColors, priorityColors, radii, shadows } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { activityService } from "../services/activityService";
 import { weatherService } from "../services/weatherService";
 import { LoadingOverlay } from "../components/LoadingOverlay";
-import {
-  getIndoorSuggestion,
-  getWeatherSuitability
-} from "../utils/activityRecommendation";
+import { getIndoorSuggestion, getWeatherSuitability } from "../utils/activityRecommendation";
+import { ACTIVITY_CATEGORIES } from "../utils/activityFilters";
+import { buildWeatherRecommendationCards } from "../utils/weatherSmartCards";
+import { WeatherRecommendationCards } from "../components/WeatherRecommendationCards";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ActivityForm">;
+
+const PRIORITIES: ActivityPriority[] = ["high", "medium", "low"];
+
+const priorityLabel: Record<ActivityPriority, string> = {
+  high: "High",
+  medium: "Medium",
+  low: "Low"
+};
 
 export const ActivityFormScreen = ({ navigation, route }: Props) => {
   const { user } = useAuth();
@@ -35,6 +50,10 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
   const [date, setDate] = useState("");
   const [location, setLocation] = useState("");
   const [note, setNote] = useState("");
+  const [category, setCategory] = useState<ActivityCategory>("Leisure");
+  const [priority, setPriority] = useState<ActivityPriority>("medium");
+  const [isOutdoor, setIsOutdoor] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(false);
@@ -60,7 +79,11 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
         setDate(existing.date);
         setLocation(existing.location);
         setNote(existing.note);
-      } catch (err) {
+        setCategory(existing.category);
+        setPriority(existing.priority);
+        setIsOutdoor(existing.isOutdoor);
+        setCompleted(existing.completed);
+      } catch (_err) {
         Alert.alert("Error", "Failed to load activity data.");
       } finally {
         setInitialLoading(false);
@@ -85,6 +108,14 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
         setWeatherLoading(true);
         setWeatherError("");
         const weather = await weatherService.getCurrentWeather(city);
+        if (!weather) {
+          setTemperature(null);
+          setWeatherCondition("");
+          setWeatherIcon("");
+          setWeatherError("Weather data is unavailable for this location right now.");
+          return;
+        }
+
         setTemperature(weather.temperature);
         setWeatherCondition(weather.condition);
         setWeatherIcon(weather.icon);
@@ -134,7 +165,11 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
         title: title.trim(),
         date: date.trim(),
         location: location.trim(),
-        note: note.trim()
+        note: note.trim(),
+        category,
+        priority,
+        completed,
+        isOutdoor
       };
 
       if (isEditMode && activityId) {
@@ -144,7 +179,7 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
       }
 
       navigation.goBack();
-    } catch (err) {
+    } catch (_err) {
       Alert.alert("Error", "Failed to save activity.");
     } finally {
       setLoading(false);
@@ -155,9 +190,37 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
     () => (weatherCondition ? getWeatherSuitability(weatherCondition) : null),
     [weatherCondition]
   );
+
+  const lowerCondition = weatherCondition.toLowerCase();
   const smartSuggestion = useMemo(
-    () => getIndoorSuggestion(title, weatherCondition.toLowerCase().includes("rain")),
-    [title, weatherCondition]
+    () =>
+      getIndoorSuggestion(
+        title,
+        lowerCondition.includes("rain") ||
+          lowerCondition.includes("drizzle") ||
+          lowerCondition.includes("thunderstorm")
+      ),
+    [title, lowerCondition]
+  );
+
+  const previewWeather: WeatherInfo | null = useMemo(() => {
+    if (temperature === null || !weatherCondition) return null;
+    const city = location.trim() || "Preview";
+    return {
+      temperature,
+      condition: weatherCondition,
+      icon: weatherIcon || "01d",
+      city,
+      isRain:
+        lowerCondition.includes("rain") ||
+        lowerCondition.includes("drizzle") ||
+        lowerCondition.includes("thunderstorm")
+    };
+  }, [temperature, weatherCondition, weatherIcon, location, lowerCondition]);
+
+  const formRecCards = useMemo(
+    () => buildWeatherRecommendationCards(previewWeather),
+    [previewWeather]
   );
 
   const renderInput = ({
@@ -188,7 +251,7 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.textMuted}
           multiline={multiline}
           style={[styles.input, multiline && styles.multilineInput]}
         />
@@ -199,37 +262,109 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
   return (
     <View style={styles.wrapper}>
       {initialLoading && <LoadingOverlay message="Loading activity..." />}
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.heading}>{isEditMode ? "Edit Activity" : "Create Activity"}</Text>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <Text style={styles.heading}>{isEditMode ? "Edit activity" : "Create activity"}</Text>
         <Text style={styles.subHeading}>Plan smarter with real-time weather insight</Text>
 
-        <View style={styles.card}>
+        <View style={[styles.card, shadows.card]}>
           {renderInput({
             label: "Title",
             value: title,
             onChangeText: setTitle,
             icon: "pencil-outline",
-            placeholder: "e.g. Running in the park"
+            placeholder: "e.g. Morning run by the river"
           })}
           {renderInput({
             label: "Date (YYYY-MM-DD)",
             value: date,
             onChangeText: setDate,
             icon: "calendar-month-outline",
-            placeholder: "2026-04-27"
+            placeholder: "2026-05-04"
           })}
           {renderInput({
-            label: "Location (City)",
+            label: "Location (city)",
             value: location,
             onChangeText: setLocation,
             icon: "map-marker-outline",
             placeholder: "Jakarta"
           })}
 
+          <Text style={styles.fieldLabel}>Category</Text>
+          <View style={styles.chipWrap}>
+            {ACTIVITY_CATEGORIES.map((cat) => {
+              const pal = categoryColors[cat];
+              const active = category === cat;
+              return (
+                <Pressable
+                  key={cat}
+                  onPress={() => setCategory(cat)}
+                  style={[
+                    styles.choiceChip,
+                    { borderColor: pal.border, backgroundColor: active ? pal.bg : colors.surface }
+                  ]}
+                >
+                  <Text style={[styles.choiceChipText, { color: active ? pal.text : colors.textSecondary }]}>
+                    {cat}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Priority</Text>
+          <View style={styles.chipWrap}>
+            {PRIORITIES.map((p) => {
+              const pal = priorityColors[p];
+              const active = priority === p;
+              return (
+                <Pressable
+                  key={p}
+                  onPress={() => setPriority(p)}
+                  style={[
+                    styles.choiceChip,
+                    { borderColor: pal.border, backgroundColor: active ? pal.bg : colors.surface }
+                  ]}
+                >
+                  <Text style={[styles.choiceChipText, { color: active ? pal.text : colors.textSecondary }]}>
+                    {priorityLabel[p]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.switchLabel}>Outdoor activity</Text>
+              <Text style={styles.switchHint}>Counts toward outdoor stats on your dashboard</Text>
+            </View>
+            <Switch
+              value={isOutdoor}
+              onValueChange={setIsOutdoor}
+              trackColor={{ false: colors.border, true: "#93C5FD" }}
+              thumbColor={isOutdoor ? colors.primary : colors.surface}
+            />
+          </View>
+
+          {isEditMode ? (
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.switchLabel}>Mark as completed</Text>
+                <Text style={styles.switchHint}>You can also toggle this from the home list</Text>
+              </View>
+              <Switch
+                value={completed}
+                onValueChange={setCompleted}
+                trackColor={{ false: colors.border, true: "#86EFAC" }}
+                thumbColor={completed ? colors.success : colors.surface}
+              />
+            </View>
+          ) : null}
+
           {weatherLoading && (
             <View style={styles.weatherLoading}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.weatherLoadingText}>Fetching weather...</Text>
+              <Text style={styles.weatherLoadingText}>Fetching weather…</Text>
             </View>
           )}
 
@@ -263,6 +398,8 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
             </Animated.View>
           )}
 
+          {formRecCards.length > 0 ? <WeatherRecommendationCards cards={formRecCards} /> : null}
+
           {!!weatherSuitability && (
             <Text style={[styles.suitabilityText, { color: weatherSuitability.color }]}>
               {weatherSuitability.message}
@@ -275,14 +412,14 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
             value: note,
             onChangeText: setNote,
             icon: "note-text-outline",
-            placeholder: "Add detail notes...",
+            placeholder: "Add extra context, links, or reminders…",
             multiline: true
           })}
 
           {!!error && <Text style={styles.formError}>{error}</Text>}
 
           <PrimaryButton
-            title={isEditMode ? "Update Activity" : "Save Activity"}
+            title={isEditMode ? "Update activity" : "Save activity"}
             onPress={handleSubmit}
             loading={loading}
           />
@@ -295,48 +432,84 @@ export const ActivityFormScreen = ({ navigation, route }: Props) => {
 const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
-    backgroundColor: "#eef3f9"
+    backgroundColor: colors.background
   },
   container: {
     padding: 18,
-    paddingBottom: 30
+    paddingBottom: 36
   },
   heading: {
     fontSize: 26,
     fontWeight: "800",
     color: colors.text,
-    letterSpacing: 0.2
+    letterSpacing: -0.2
   },
   subHeading: {
-    marginTop: 4,
+    marginTop: 6,
     marginBottom: 16,
-    color: colors.textSecondary
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "500"
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 16,
-    shadowColor: "#1f2937",
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6
+    borderRadius: radii.xl,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border
   },
   fieldWrap: {
     marginBottom: 14
   },
   fieldLabel: {
     marginBottom: 8,
-    fontWeight: "600",
+    fontWeight: "700",
+    color: colors.text,
+    fontSize: 13,
+    letterSpacing: 0.2
+  },
+  chipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 14
+  },
+  choiceChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    borderWidth: 1
+  },
+  choiceChipText: {
+    fontSize: 12,
+    fontWeight: "800"
+  },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 16,
+    paddingVertical: 4,
+    gap: 12
+  },
+  switchLabel: {
+    fontSize: 14,
+    fontWeight: "700",
     color: colors.text
+  },
+  switchHint: {
+    marginTop: 4,
+    fontSize: 12,
+    color: colors.textSecondary,
+    lineHeight: 16
   },
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
-    backgroundColor: "#f8fafc",
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
     paddingHorizontal: 12
   },
   inputWrapMultiline: {
@@ -350,7 +523,8 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingVertical: 12,
-    color: colors.text
+    color: colors.text,
+    fontSize: 15
   },
   multilineInput: {
     minHeight: 96,
@@ -363,7 +537,8 @@ const styles = StyleSheet.create({
   },
   weatherLoadingText: {
     marginLeft: 8,
-    color: colors.textSecondary
+    color: colors.textSecondary,
+    fontWeight: "600"
   },
   weatherError: {
     marginBottom: 10,
@@ -371,12 +546,14 @@ const styles = StyleSheet.create({
     fontWeight: "600"
   },
   weatherCard: {
-    marginBottom: 10,
+    marginBottom: 12,
     padding: 12,
-    borderRadius: 16,
-    backgroundColor: colors.primarySoft,
+    borderRadius: radii.lg,
+    backgroundColor: "#EFF6FF",
     flexDirection: "row",
-    alignItems: "center"
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#BFDBFE"
   },
   weatherIcon: {
     width: 62,
@@ -389,12 +566,13 @@ const styles = StyleSheet.create({
   weatherTemp: {
     fontSize: 30,
     fontWeight: "800",
-    color: "#1e40af"
+    color: colors.primaryDark
   },
   weatherCondition: {
     fontSize: 14,
     color: colors.textSecondary,
-    marginTop: 2
+    marginTop: 2,
+    fontWeight: "600"
   },
   suitabilityText: {
     marginBottom: 8,

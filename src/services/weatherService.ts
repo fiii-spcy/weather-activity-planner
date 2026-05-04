@@ -6,9 +6,9 @@ import {
 import { WeatherInfo } from "../types";
 
 type OpenWeatherResponse = {
-  weather: Array<{ main: string; description: string; icon: string }>;
-  main: { temp: number };
-  name: string;
+  weather?: Array<{ main?: string; description?: string; icon?: string }>;
+  main?: { temp?: number };
+  name?: string;
 };
 
 const getOpenWeatherErrorMessage = (error: unknown) => {
@@ -28,18 +28,21 @@ const getOpenWeatherErrorMessage = (error: unknown) => {
 };
 
 export const weatherService = {
-  async getCurrentWeather(city: string): Promise<WeatherInfo> {
+  async getCurrentWeather(city: string): Promise<WeatherInfo | null> {
     const key = OPEN_WEATHER_API_KEY.trim();
     if (!key || key === "YOUR_OPENWEATHER_API_KEY") {
       throw new Error("OpenWeather API key is missing in src/config/env.ts");
     }
 
     try {
+      const safeCity = city?.trim?.() ?? "";
+      if (!safeCity) return null;
+
       const response = await axios.get<OpenWeatherResponse>(
         `${OPEN_WEATHER_BASE_URL}/weather`,
         {
           params: {
-            q: city.trim(),
+            q: safeCity,
             appid: key,
             units: "metric"
           },
@@ -47,15 +50,27 @@ export const weatherService = {
         }
       );
 
-      const item = response.data.weather[0];
-      const condition = item?.main ?? "Unknown";
+      const data = response?.data;
+      const item = data?.weather?.[0];
+      const temp = data?.main?.temp;
+      const cityName = data?.name;
+
+      if (typeof temp !== "number" || !Number.isFinite(temp)) return null;
+
+      const condition = (item?.main ?? "Unknown").toString() || "Unknown";
+      const icon = (item?.icon ?? "01d").toString() || "01d";
+      const normalizedCity = (cityName ?? safeCity).toString() || safeCity;
+
+      const lower = condition.toLowerCase();
+      const isRain =
+        lower.includes("rain") || lower.includes("drizzle") || lower.includes("thunderstorm");
 
       return {
-        temperature: response.data.main.temp,
+        temperature: temp,
         condition,
-        icon: item?.icon ?? "01d",
-        city: response.data.name,
-        isRain: condition.toLowerCase().includes("rain")
+        icon,
+        city: normalizedCity,
+        isRain
       };
     } catch (error) {
       throw new Error(getOpenWeatherErrorMessage(error));

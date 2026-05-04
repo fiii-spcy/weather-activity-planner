@@ -2,8 +2,12 @@ export type RootStackParamList = {
   Login: undefined;
   Register: undefined;
   Home: undefined;
-  ActivityForm: { activityId?: string };
+  ActivityForm: { activityId?: string } | undefined;
 };
+
+export type ActivityCategory = "Fitness" | "Study" | "Work" | "Leisure" | "Travel";
+
+export type ActivityPriority = "high" | "medium" | "low";
 
 export type Activity = {
   id: string;
@@ -12,6 +16,10 @@ export type Activity = {
   date: string;
   location: string;
   note: string;
+  category: ActivityCategory;
+  priority: ActivityPriority;
+  completed: boolean;
+  isOutdoor: boolean;
   createdAt?: unknown;
 };
 
@@ -23,4 +31,15 @@ export type WeatherInfo = {
   icon: string;
   city: string;
   isRain: boolean;
+};
+
+export type DateFilterPreset = "all" | "today" | "week";
+
+export type StatusFilter = "all" | "pending" | "completed";
+
+export type ActivityListFilters = {
+  search: string;
+  datePreset: DateFilterPreset;
+  category: ActivityCategory | "all";
+  status: StatusFilter;
 };

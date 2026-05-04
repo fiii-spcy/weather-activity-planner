@@ -1,73 +1,178 @@
 import React from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { WeatherInfo } from "../types";
-import { colors } from "../constants/theme";
+import { colors, radii, shadows } from "../constants/theme";
 
-export const WeatherCard = ({ weather }: { weather: WeatherInfo | null }) => {
-  if (!weather) return null;
+type Props = {
+  weather: WeatherInfo | null | undefined;
+  loading?: boolean;
+  cityFallback?: string;
+};
+
+const normalizeBooleanish = (value: unknown): boolean | undefined => {
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return undefined;
+};
+
+export const WeatherCard = ({ weather, loading = false, cityFallback }: Props) => {
+  const normalizedLoading = normalizeBooleanish(loading) ?? false;
+
+  if (normalizedLoading && !weather) {
+    return (
+      <LinearGradient
+        colors={["#2563EB", "#4F46E5"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.gradient, shadows.card]}
+      >
+        <View style={styles.inner}>
+          <Text style={styles.cityMuted}>{cityFallback ?? "Weather"}</Text>
+          <View style={styles.loadingRow}>
+            <ActivityIndicator size="small" color={colors.white} />
+            <Text style={styles.loadingText}>Loading weather…</Text>
+          </View>
+        </View>
+      </LinearGradient>
+    );
+  }
+
+  if (!weather) {
+    return (
+      <View style={[styles.fallbackOuter, shadows.card]}>
+        <Text style={styles.fallbackCity}>{cityFallback ?? "Weather"}</Text>
+        <Text style={styles.fallbackTitle}>Weather unavailable</Text>
+        <Text style={styles.fallbackText}>
+          Pull to refresh or check your connection. We will retry automatically on focus.
+        </Text>
+      </View>
+    );
+  }
+
+  const city = weather.city || cityFallback || "Unknown";
+  const temperature =
+    typeof weather.temperature === "number" && Number.isFinite(weather.temperature)
+      ? `${Math.round(weather.temperature)}°C`
+      : "—";
+  const condition = weather.condition || "Unknown";
+  const iconCode = weather.icon || "01d";
 
   return (
-    <View style={styles.card}>
-      <View style={styles.row}>
-        <View>
-          <Text style={styles.city}>{weather.city}</Text>
-          <Text style={styles.temp}>{Math.round(weather.temperature)}°C</Text>
-          <Text style={styles.condition}>{weather.condition}</Text>
+    <LinearGradient
+      colors={["#2563EB", "#4F46E5"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[styles.gradient, shadows.card]}
+    >
+      <View style={styles.inner}>
+        <View style={styles.topRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cityMuted}>{city}</Text>
+            <Text style={styles.temp}>{temperature}</Text>
+            <Text style={styles.condition}>{condition}</Text>
+          </View>
+          {!!iconCode && (
+            <Image
+              source={{ uri: `https://openweathermap.org/img/wn/${iconCode}@2x.png` }}
+              style={styles.icon}
+            />
+          )}
         </View>
-        <Image
-          source={{ uri: `https://openweathermap.org/img/wn/${weather.icon}@2x.png` }}
-          style={styles.icon}
-        />
+        {weather.isRain === true && (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>
+              Rain in the forecast — pack cover or line up indoor alternatives.
+            </Text>
+          </View>
+        )}
       </View>
-      {weather.isRain && (
-        <View style={styles.warningBox}>
-          <Text style={styles.warningText}>
-            Rain expected. Bring an umbrella and plan indoor alternatives.
-          </Text>
-        </View>
-      )}
-    </View>
+    </LinearGradient>
   );
 };
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16
+  gradient: {
+    borderRadius: radii.xl,
+    padding: 20,
+    marginBottom: 20
   },
-  row: {
+  inner: {
+    gap: 4
+  },
+  topRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center"
   },
-  city: {
-    fontSize: 14,
-    color: colors.textSecondary
+  cityMuted: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.82)"
   },
   temp: {
+    marginTop: 6,
+    fontSize: 40,
+    fontWeight: "800",
+    color: colors.white,
+    letterSpacing: -1
+  },
+  condition: {
     marginTop: 4,
-    fontSize: 30,
+    fontSize: 15,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.9)"
+  },
+  icon: {
+    width: 88,
+    height: 88
+  },
+  loadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 10
+  },
+  loadingText: {
+    marginLeft: 10,
+    color: "rgba(255,255,255,0.9)",
+    fontWeight: "600"
+  },
+  fallbackOuter: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.xl,
+    padding: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: colors.border
+  },
+  fallbackCity: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.textSecondary
+  },
+  fallbackTitle: {
+    marginTop: 8,
+    fontSize: 20,
     fontWeight: "800",
     color: colors.text
   },
-  condition: {
-    marginTop: 2,
+  fallbackText: {
+    marginTop: 6,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.textSecondary
   },
-  icon: {
-    width: 72,
-    height: 72
-  },
   warningBox: {
-    marginTop: 12,
-    borderRadius: 12,
-    padding: 10,
-    backgroundColor: "#fef3c7"
+    marginTop: 14,
+    borderRadius: radii.md,
+    padding: 12,
+    backgroundColor: "rgba(255,255,255,0.18)"
   },
   warningText: {
-    color: "#92400e",
-    fontWeight: "600"
+    color: colors.white,
+    fontWeight: "700",
+    fontSize: 13,
+    lineHeight: 18
   }
 });

@@ -1,6 +1,6 @@
 import { colors } from "../constants/theme";
 
-const OUTDOOR_KEYWORDS = ["jogging", "running", "football"];
+const OUTDOOR_KEYWORDS = ["jogging", "running", "football", "hiking", "cycling", "walk"];
 
 export const getWeatherSuitability = (condition: string) => {
   const isRain = condition.toLowerCase().includes("rain");

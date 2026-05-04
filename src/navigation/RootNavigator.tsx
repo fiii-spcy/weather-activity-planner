@@ -12,7 +12,7 @@ import { colors } from "../constants/theme";
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator = () => {
-  const { user, authLoading } = useAuth();
+  const { authLoading } = useAuth();
 
   if (authLoading) {
     return (
@@ -29,29 +29,14 @@ export const RootNavigator = () => {
         headerTitleStyle: { fontWeight: "700" }
       }}
     >
-      {user ? (
-        <>
-          <Stack.Screen name="Home" component={HomeScreen} options={{ title: "Dashboard" }} />
-          <Stack.Screen
-            name="ActivityForm"
-            component={ActivityFormScreen}
-            options={{ title: "Activity Form" }}
-          />
-        </>
-      ) : (
-        <>
-          <Stack.Screen
-            name="Login"
-            component={LoginScreen}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="Register"
-            component={RegisterScreen}
-            options={{ headerShown: false }}
-          />
-        </>
-      )}
+      <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="ActivityForm"
+        component={ActivityFormScreen}
+        options={{ title: "Activity", headerBackTitle: "Back" }}
+      />
     </Stack.Navigator>
   );
 };
